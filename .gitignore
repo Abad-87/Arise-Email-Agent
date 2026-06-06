@@ -1,0 +1,15 @@
+# n8n local data
+.n8n/
+n8n-local/
+
+# Environment files — never commit credentials
+.env
+.env.local
+*.env
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules/

@@ -1,0 +1,128 @@
+{
+  "name": "A.R.I.S.E — Email Intelligence Agent",
+  "description": "AI-powered email triage agent using Google Gemini (free tier). Polls Gmail, classifies each email, and routes to the correct action branch — draft reply, approval alert, task creation, notification, or spam logging. 100% free to run.",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": { "item": [{ "mode": "everyMinute" }] },
+        "simple": false,
+        "filters": { "includeSpamTrash": false, "includeDrafts": false, "readStatus": "unread" },
+        "options": {}
+      },
+      "name": "Gmail — New Email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [-992, 224]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "arise-prompt",
+              "name": "arisePrompt",
+              "value": "=From: {{ $json.from }}\nTo: {{ $json.to }}\nSubject: {{ $json.subject }}\nDate: {{ $json.date }}\nMessage ID: {{ $json.id }}\nThread ID: {{ $json.threadId }}\n\n[START_BODY]\n{{ $json.text ?? $json.snippet ?? \"\" }}\n[END_BODY]",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "name": "Build A.R.I.S.E Prompt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-720, 224]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.arisePrompt }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are A.R.I.S.E — Autonomous Reasoning Intelligence System for Execution.\n\nSee full system prompt in /docs/arise-system-prompt.md",
+          "maxIterations": 3
+        }
+      },
+      "name": "A.R.I.S.E — Core Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [-480, 224]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"category\":\"Job\",\"importance_score\":9,\"urgency\":\"High\",\"confidence\":92,\"risk_level\":\"Low\",\"summary\":\"A recruiter from Company Inc. has invited you for a Software Engineer interview.\",\"reason\":\"Interview invitation from a verified recruiter with clear subject and coherent body.\",\"recommended_action\":\"draft_reply\",\"needs_user_approval\":true,\"task_title\":\"Confirm interview with Company Inc.\",\"task_deadline\":\"2025-08-22\",\"reply_draft\":\"Dear Hiring Team, thank you for the invitation. I am happy to confirm my availability.\",\"whatsapp_alert\":\"Interview invite from Company Inc. — action needed.\",\"memory_note\":\"Recruiter at Company Inc. contacted for Software Engineer role on 2025-08-15.\"}"
+      },
+      "name": "A.R.I.S.E Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [-336, 512]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": { "maxOutputTokens": 2048, "temperature": 0.1 }
+      },
+      "name": "Gemini — A.R.I.S.E Brain",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [-480, 512]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            { "conditions": { "options": { "caseSensitive": false, "typeValidation": "loose", "version": 1 }, "conditions": [{ "leftValue": "={{ $json.output?.recommended_action ?? $json.recommended_action }}", "operator": { "type": "string", "operation": "equals" }, "rightValue": "draft_reply" }], "combinator": "and" } },
+            { "conditions": { "options": { "caseSensitive": false, "typeValidation": "loose", "version": 1 }, "conditions": [{ "leftValue": "={{ $json.output?.recommended_action ?? $json.recommended_action }}", "operator": { "type": "string", "operation": "equals" }, "rightValue": "ask_user_approval" }], "combinator": "and" } },
+            { "conditions": { "options": { "caseSensitive": false, "typeValidation": "loose", "version": 1 }, "conditions": [{ "leftValue": "={{ $json.output?.recommended_action ?? $json.recommended_action }}", "operator": { "type": "string", "operation": "equals" }, "rightValue": "create_task" }], "combinator": "and" } },
+            { "conditions": { "options": { "caseSensitive": false, "typeValidation": "loose", "version": 1 }, "conditions": [{ "leftValue": "={{ $json.output?.recommended_action ?? $json.recommended_action }}", "operator": { "type": "string", "operation": "equals" }, "rightValue": "notify_user" }], "combinator": "and" } },
+            { "conditions": { "options": { "caseSensitive": false, "typeValidation": "loose", "version": 1 }, "conditions": [{ "leftValue": "={{ $json.output?.recommended_action ?? $json.recommended_action }}", "operator": { "type": "string", "operation": "equals" }, "rightValue": "mark_as_spam" }], "combinator": "and" } }
+          ]
+        },
+        "options": { "fallbackOutput": "extra", "renameFallbackOutput": "Ignore / Other" }
+      },
+      "name": "Route by Recommended Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [-64, 256]
+    },
+    {
+      "parameters": {},
+      "name": "Manual Test Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-464, 704]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "t1", "name": "id", "value": "test_001", "type": "string" },
+            { "id": "t2", "name": "threadId", "value": "thread_test_001", "type": "string" },
+            { "id": "t3", "name": "from", "value": "hr@techcompany.com", "type": "string" },
+            { "id": "t4", "name": "to", "value": "YOUR_EMAIL@gmail.com", "type": "string" },
+            { "id": "t5", "name": "subject", "value": "Interview Invitation — Data Analyst Role", "type": "string" },
+            { "id": "t6", "name": "date", "value": "2026-06-06T10:00:00Z", "type": "string" },
+            { "id": "t7", "name": "text", "value": "Dear User, we would like to invite you for a technical interview for the Data Analyst position. The interview is scheduled for June 13, 2026 at 11:00 AM IST. Please confirm your availability. Regards, HR Team", "type": "string" },
+            { "id": "t8", "name": "snippet", "value": "We would like to invite you for a technical interview...", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Inject Test Email",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-288, 704]
+    }
+  ],
+  "connections": {
+    "Gmail — New Email": { "main": [[{ "node": "Build A.R.I.S.E Prompt", "type": "main", "index": 0 }]] },
+    "Build A.R.I.S.E Prompt": { "main": [[{ "node": "A.R.I.S.E — Core Agent", "type": "main", "index": 0 }]] },
+    "A.R.I.S.E — Core Agent": { "main": [[{ "node": "Route by Recommended Action", "type": "main", "index": 0 }]] },
+    "A.R.I.S.E Output Parser": { "ai_outputParser": [[{ "node": "A.R.I.S.E — Core Agent", "type": "ai_outputParser", "index": 0 }]] },
+    "Gemini — A.R.I.S.E Brain": { "ai_languageModel": [[{ "node": "A.R.I.S.E — Core Agent", "type": "ai_languageModel", "index": 0 }]] },
+    "Manual Test Trigger": { "main": [[{ "node": "Inject Test Email", "type": "main", "index": 0 }]] },
+    "Inject Test Email": { "main": [[{ "node": "Build A.R.I.S.E Prompt", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
